@@ -12,8 +12,15 @@ Client-side routes such as `/exams` and `/admin` need to fall back to
 `index.html`; the included `public/_redirects` supports Netlify, and
 `vercel.json` supports Vercel. For other hosts, add an equivalent SPA fallback.
 
-Set `VITE_API_BASE_URL` in the frontend build environment to the backend's
-public origin, for example `https://api.example.com`. The frontend appends
-`/api` automatically if it is not already present. If the frontend and backend
-share an origin and the host proxies `/api` to the backend, the default `/api`
-base can be used.
+The production API origin is set in `.env.production`; the frontend appends
+`/api` automatically. If you change backend hosts, update that value before
+building, or set `VITE_API_BASE_URL` in Render's frontend environment.
+
+For a Render Static Site, open **Settings → Redirects/Rewrites** and add:
+
+- Source: `/*`
+- Action: `Rewrite`
+- Destination: `/index.html`
+
+This makes direct visits and refreshes on `/exams` and `/admin` load the React
+app instead of Render's 404 page.
