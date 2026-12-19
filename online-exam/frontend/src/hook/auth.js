@@ -1,5 +1,9 @@
-const API_BASE =
-  import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api";
+const configuredApiBase = import.meta.env.VITE_API_BASE_URL?.replace(/\/+$/, "");
+const API_BASE = configuredApiBase
+  ? /\/api$/i.test(configuredApiBase)
+    ? configuredApiBase
+    : `${configuredApiBase}/api`
+  : "/api";
 
 async function request(path, options = {}) {
   try {

@@ -23,6 +23,18 @@ app.use(
 
 app.use("/api/auth", authRoutes);
 
+app.get("/", (req, res) => {
+  res.json({
+    name: "Online Exam API",
+    status: "ok",
+    endpoints: ["/api/auth", "/api/student/exams", "/api/admin/dashboard"],
+  });
+});
+
+app.get("/api/health", (req, res) => {
+  res.json({ status: "ok" });
+});
+
 app.get("/api/student/exams", requireAuth, requireRole("student"), async (req, res, next) => {
   try {
     const exams = await Exam.find().sort({ startsAt: 1 }).lean();

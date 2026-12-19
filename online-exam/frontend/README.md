@@ -1,16 +1,19 @@
-# React + Vite
+# ExamPortal frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+## Local development
 
-Currently, two official plugins are available:
+Run `npm install`, then start the app with `npm run dev`. The Vite dev server
+proxies `/api` requests to `http://localhost:5000`.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Production deployment
 
-## React Compiler
+Build the static site with `npm run build` and deploy the `dist` directory.
+Client-side routes such as `/exams` and `/admin` need to fall back to
+`index.html`; the included `public/_redirects` supports Netlify, and
+`vercel.json` supports Vercel. For other hosts, add an equivalent SPA fallback.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+Set `VITE_API_BASE_URL` in the frontend build environment to the backend's
+public origin, for example `https://api.example.com`. The frontend appends
+`/api` automatically if it is not already present. If the frontend and backend
+share an origin and the host proxies `/api` to the backend, the default `/api`
+base can be used.
