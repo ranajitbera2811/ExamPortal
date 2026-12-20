@@ -1,9 +1,14 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { fetchCurrentUser, fetchStudentExams, logoutUser } from "../hook/auth";
+import { fetchStudentExams, logoutUser } from "../hook/auth";
 
-export default function StudentDashboard() {
-  const [user, setUser] = useState(null);
+const formatDate = (date) =>
+  new Intl.DateTimeFormat(undefined, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(new Date(date));
+
+export default function StudentDashboard({ user }) {
   const [exams, setExams] = useState([]);
   const [examError, setExamError] = useState("");
   const [loadingExams, setLoadingExams] = useState(true);
@@ -11,22 +16,16 @@ export default function StudentDashboard() {
   const navigate = useNavigate();
 
   useEffect(() => {
-    fetchCurrentUser().then(setUser).catch(() => navigate("/login", { replace: true }));
     fetchStudentExams()
       .then((data) => setExams(data.exams))
-      .catch((error) => setExamError(error.message))
+      .catch((e) => setExamError(e.message))
       .finally(() => setLoadingExams(false));
-  }, [navigate]);
+  }, []);
 
   const upcomingExams = exams.filter(
-    (exam) => exam.status === "scheduled" && new Date(exam.startsAt) >= new Date(),
+    (e) => e.status === "scheduled" && new Date(e.startsAt) >= new Date(),
   );
-  const completedExams = exams.filter((exam) => exam.status === "completed");
-  const formatDate = (date) =>
-    new Intl.DateTimeFormat(undefined, {
-      dateStyle: "medium",
-      timeStyle: "short",
-    }).format(new Date(date));
+  const completedExams = exams.filter((e) => e.status === "completed");
 
   const logout = async () => {
     setLoggingOut(true);
@@ -43,11 +42,24 @@ export default function StudentDashboard() {
         <div className="mx-auto flex h-18 max-w-6xl items-center justify-between px-5 sm:px-8">
           <div className="flex items-center gap-3">
             <div className="grid h-10 w-10 place-items-center rounded-xl bg-indigo-700 text-white">
-              <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" /><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z" /></svg>
+              <svg
+                viewBox="0 0 24 24"
+                className="h-5 w-5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+              >
+                <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+                <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z" />
+              </svg>
             </div>
             <span className="font-bold text-slate-900">ExamPortal</span>
           </div>
-          <button onClick={logout} disabled={loggingOut} className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50">
+          <button
+            onClick={logout}
+            disabled={loggingOut}
+            className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50"
+          >
             {loggingOut ? "Signing out..." : "Sign out"}
           </button>
         </div>
@@ -55,20 +67,41 @@ export default function StudentDashboard() {
 
       <div className="mx-auto max-w-6xl px-5 py-10 sm:px-8">
         <div>
-          <p className="text-sm font-semibold text-indigo-600">Student portal</p>
-          <h1 className="mt-2 text-3xl font-bold text-slate-950">Welcome, {user?.fullName || "Student"}</h1>
-          <p className="mt-2 text-sm text-slate-500">View your scheduled assessments and preparation status.</p>
+          <p className="text-sm font-semibold text-indigo-600">
+            Student portal
+          </p>
+          <h1 className="mt-2 text-3xl font-bold text-slate-950">
+            Welcome, {user?.fullName || "Student"}
+          </h1>
+          <p className="mt-2 text-sm text-slate-500">
+            View your scheduled assessments and preparation status.
+          </p>
         </div>
 
         <section className="mt-8 grid gap-4 sm:grid-cols-3">
           {[
-            ["Upcoming exams", loadingExams ? "—" : String(upcomingExams.length), "bg-indigo-50 text-indigo-700"],
-            ["Completed", loadingExams ? "—" : String(completedExams.length), "bg-emerald-50 text-emerald-700"],
+            [
+              "Upcoming exams",
+              loadingExams ? "—" : upcomingExams.length,
+              "bg-indigo-50 text-indigo-700",
+            ],
+            [
+              "Completed",
+              loadingExams ? "—" : completedExams.length,
+              "bg-emerald-50 text-emerald-700",
+            ],
             ["Average score", "—", "bg-amber-50 text-amber-700"],
           ].map(([label, value, style]) => (
-            <article key={label} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <article
+              key={label}
+              className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
+            >
               <p className="text-sm font-medium text-slate-500">{label}</p>
-              <p className={`mt-4 inline-flex rounded-lg px-3 py-2 text-2xl font-bold ${style}`}>{value}</p>
+              <p
+                className={`mt-4 inline-flex rounded-lg px-3 py-2 text-2xl font-bold ${style}`}
+              >
+                {value}
+              </p>
             </article>
           ))}
         </section>
@@ -81,20 +114,37 @@ export default function StudentDashboard() {
             </span>
           </div>
           {examError && (
-            <p role="alert" className="mt-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{examError}</p>
+            <p
+              role="alert"
+              className="mt-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+            >
+              {examError}
+            </p>
           )}
           {loadingExams ? (
-            <p className="py-12 text-center text-sm text-slate-500">Loading your exams...</p>
-          ) : exams.length > 0 ? (
+            <p className="py-12 text-center text-sm text-slate-500">
+              Loading your exams...
+            </p>
+          ) : exams.length ? (
             <div className="mt-5 divide-y divide-slate-100">
               {exams.map((exam) => (
-                <article key={exam._id} className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between">
+                <article
+                  key={exam._id}
+                  className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between"
+                >
                   <div>
                     <p className="font-semibold text-slate-900">{exam.title}</p>
-                    <p className="mt-1 text-sm text-slate-500">{exam.subject} · {exam.durationMinutes} minutes · {exam.totalMarks} marks</p>
-                    <p className="mt-1 text-sm text-slate-500">{formatDate(exam.startsAt)}</p>
+                    <p className="mt-1 text-sm text-slate-500">
+                      {exam.subject} · {exam.durationMinutes} minutes ·{" "}
+                      {exam.totalMarks} marks
+                    </p>
+                    <p className="mt-1 text-sm text-slate-500">
+                      {formatDate(exam.startsAt)}
+                    </p>
                   </div>
-                  <span className={`w-fit rounded-full px-3 py-1 text-xs font-bold ${exam.status === "completed" ? "bg-emerald-50 text-emerald-700" : "bg-indigo-50 text-indigo-700"}`}>
+                  <span
+                    className={`w-fit rounded-full px-3 py-1 text-xs font-bold ${exam.status === "completed" ? "bg-emerald-50 text-emerald-700" : "bg-indigo-50 text-indigo-700"}`}
+                  >
                     {exam.status === "completed" ? "Completed" : "Scheduled"}
                   </span>
                 </article>
@@ -102,7 +152,9 @@ export default function StudentDashboard() {
             </div>
           ) : (
             <div className="mt-6 grid min-h-48 place-items-center rounded-xl border border-dashed border-slate-200 bg-slate-50/60 text-center">
-              <p className="text-sm text-slate-500">No exams have been scheduled yet.</p>
+              <p className="text-sm text-slate-500">
+                No exams have been scheduled yet.
+              </p>
             </div>
           )}
         </section>

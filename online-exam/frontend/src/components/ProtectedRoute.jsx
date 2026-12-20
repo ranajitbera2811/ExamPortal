@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { cloneElement, useEffect, useState } from "react";
 import { Navigate } from "react-router-dom";
 import { fetchCurrentUser } from "../hook/auth";
 
@@ -26,5 +26,5 @@ export default function ProtectedRoute({ allowedRoles, children }) {
     return <Navigate to="/unauthorized" replace />;
   }
 
-  return children;
+  return cloneElement(children, { user: state.user });
 }

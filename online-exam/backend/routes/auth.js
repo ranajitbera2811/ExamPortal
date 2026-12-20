@@ -7,10 +7,28 @@ import AuditLog from "../models/AuditLog.js";
 import { hashToken, requireAuth } from "../middleware/auth.js";
 
 const router = express.Router();
-
+const isProd = process.env.NODE_ENV === "production";
 const MAX_ATTEMPTS = 5;
-const LOCK_MINUTES = 10;
-const SESSION_HOURS = 3;
+const LOCK_MS = 10 * 60 * 1000;
+const SESSION_MS = 3 * 60 * 60 * 1000;
+
+const cookieOpts = (expires) => ({
+  httpOnly: true,
+  secure: isProd,
+  sameSite: isProd ? "none" : "lax",
+  ...(expires && { expires }),
+});
+
+const publicUser = (u) => ({
+  id: u._id,
+  fullName: u.fullName,
+  email: u.email,
+  studentId: u.studentId,
+  role: u.role,
+});
+
+const logEvent = (userId, eventType, ipAddress, details) =>
+  AuditLog.create({ userId, eventType, ipAddress, details });
 
 router.post("/register", async (req, res) => {
   try {
@@ -25,28 +43,20 @@ router.post("/register", async (req, res) => {
         .status(400)
         .json({ error: "Password must be at least 8 characters." });
     }
-
-    const existing = await User.findOne({ email: email.toLowerCase() });
-    if (existing) {
+    if (await User.findOne({ email: email.toLowerCase() })) {
       return res.status(409).json({ error: "Email is already registered." });
     }
 
-    const passwordHash = await bcrypt.hash(password, 12);
     const user = await User.create({
       fullName,
       email,
       studentId: studentId || undefined,
-      passwordHash,
+      passwordHash: await bcrypt.hash(password, 12),
       role: "student",
     });
 
-    res.status(201).json({
-      id: user._id,
-      fullName: user.fullName,
-      email: user.email,
-      role: user.role,
-    });
-  } catch (err) {
+    res.status(201).json(publicUser(user));
+  } catch {
     res.status(500).json({ error: "Registration failed." });
   }
 });
@@ -61,38 +71,30 @@ router.post("/login", async (req, res) => {
     }
 
     const user = await User.findOne({ email: email.toLowerCase() });
-    if (!user || !user.isActive) {
+    if (!user?.isActive) {
       return res.status(401).json({ error: "Invalid email or password." });
     }
 
-    if (user.lockedUntil && user.lockedUntil > new Date()) {
-      const minsLeft = Math.ceil((user.lockedUntil - new Date()) / 60000);
+    if (user.lockedUntil > new Date()) {
+      const mins = Math.ceil((user.lockedUntil - Date.now()) / 60000);
       return res.status(423).json({
-        error: `Account temporarily locked. Try again in ${minsLeft} minute(s).`,
+        error: `Account temporarily locked. Try again in ${mins} minute(s).`,
       });
     }
 
-    const isMatch = await bcrypt.compare(password, user.passwordHash);
-    if (!isMatch) {
+    if (!(await bcrypt.compare(password, user.passwordHash))) {
       user.failedAttempts += 1;
-
-      if (user.failedAttempts >= MAX_ATTEMPTS) {
-        user.lockedUntil = new Date(Date.now() + LOCK_MINUTES * 60 * 1000);
-        await AuditLog.create({
-          userId: user._id,
-          eventType: "ACCOUNT_LOCKED",
-          ipAddress: req.ip,
-          details: `Locked after ${user.failedAttempts} failed attempts`,
-        });
-      } else {
-        await AuditLog.create({
-          userId: user._id,
-          eventType: "LOGIN_FAILED",
-          ipAddress: req.ip,
-        });
-      }
-
+      const locked = user.failedAttempts >= MAX_ATTEMPTS;
+      if (locked) user.lockedUntil = new Date(Date.now() + LOCK_MS);
       await user.save();
+      await logEvent(
+        user._id,
+        locked ? "ACCOUNT_LOCKED" : "LOGIN_FAILED",
+        req.ip,
+        locked
+          ? `Locked after ${user.failedAttempts} failed attempts`
+          : undefined,
+      );
       return res.status(401).json({ error: "Invalid email or password." });
     }
 
@@ -106,73 +108,41 @@ router.post("/login", async (req, res) => {
         { $set: { isActive: false } },
       );
       if (revoked.modifiedCount > 0) {
-        await AuditLog.create({
-          userId: user._id,
-          eventType: "SESSION_REVOKED",
-          ipAddress: req.ip,
-          details: "Previous active session invalidated by new login",
-        });
+        await logEvent(
+          user._id,
+          "SESSION_REVOKED",
+          req.ip,
+          "Previous active session invalidated by new login",
+        );
       }
     }
 
-    // Create new session
     const rawToken = crypto.randomBytes(32).toString("hex");
-    const tokenHash = hashToken(rawToken);
-    const expiresAt = new Date(Date.now() + SESSION_HOURS * 60 * 60 * 1000);
+    const expiresAt = new Date(Date.now() + SESSION_MS);
 
     await Session.create({
       userId: user._id,
-      tokenHash,
+      tokenHash: hashToken(rawToken),
       ipAddress: req.ip,
       userAgent: req.headers["user-agent"],
       expiresAt,
     });
+    await logEvent(user._id, "LOGIN_SUCCESS", req.ip);
 
-    await AuditLog.create({
-      userId: user._id,
-      eventType: "LOGIN_SUCCESS",
-      ipAddress: req.ip,
-    });
-
-    res.cookie("session_token", rawToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "strict",
-      expires: expiresAt,
-    });
-
-    res.json({
-      id: user._id,
-      fullName: user.fullName,
-      email: user.email,
-      studentId: user.studentId,
-      role: user.role,
-    });
-  } catch (err) {
+    res.cookie("session_token", rawToken, cookieOpts(expiresAt));
+    res.json(publicUser(user));
+  } catch {
     res.status(500).json({ error: "Login failed." });
   }
 });
 
 router.post("/logout", requireAuth, async (req, res) => {
   await Session.findByIdAndUpdate(req.sessionId, { isActive: false });
-  await AuditLog.create({
-    userId: req.user._id,
-    eventType: "LOGOUT",
-    ipAddress: req.ip,
-  });
-
-  res.clearCookie("session_token");
+  await logEvent(req.user._id, "LOGOUT", req.ip);
+  res.clearCookie("session_token", cookieOpts());
   res.json({ message: "Logged out successfully." });
 });
 
-router.get("/me", requireAuth, (req, res) => {
-  res.json({
-    id: req.user._id,
-    fullName: req.user.fullName,
-    email: req.user.email,
-    studentId: req.user.studentId,
-    role: req.user.role,
-  });
-});
+router.get("/me", requireAuth, (req, res) => res.json(publicUser(req.user)));
 
 export default router;
